@@ -1,0 +1,40 @@
+# dsh-prompt-injector bundle patch: one insert row activating the plugin.
+#
+# Installed through `dsh plugin --profile <name> add <spec>`; the package name is
+# listed in the profile's package.json -> dsh.profile.bundles, so this patch is
+# loaded automatically. The profile's own cordis.patch.yml can override any field
+# below with an entry that has the same `id` (the whole `config` block is replaced,
+# not deep-merged).
+- insert:
+    - id: prompt-injector
+      name: 'dsh-prompt-injector'
+      config:
+        # Master switch. `false` leaves the composer UI in place but injects nothing.
+        enabled: true
+
+        # Where the preset text lands relative to what you typed.
+        #   prefix — before your text, i.e. the front of the message
+        #   suffix — after your text
+        position: prefix
+
+        # Wrapper around the injected preset text. `{{name}}` is the preset name,
+        # `{{text}}` the preset body. Keep both placeholders.
+        template: "[{{name}}]\n{{text}}\n[/{{name}}]"
+
+        # Separator between the preset block and your own text.
+        separator: "\n\n"
+
+        # Injected when a message carries no preset token and no preset is selected
+        # for the session. Empty means "inject nothing".
+        defaultPresetId: ''
+
+        # Only inject for these agent preset ids ('' = every preset).
+        agentPresets: []
+
+        # Preset library. Each entry:
+        #   id      stable slug; typing {{id}} in a message injects for that one message
+        #   name    display name
+        #   text    the prompt body that gets injected
+        #   tags    free-form labels used by the picker filter
+        #   enabled false keeps the entry in the library but unpickable
+        presets: []

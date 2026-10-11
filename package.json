@@ -1,0 +1,58 @@
+{
+  "name": "dsh-prompt-injector",
+  "version": "1.0.0",
+  "description": "Inject a reusable prompt preset into the FRONT of your DeepSeek Harness message at send time — next message only or every turn, your choice. / DeepSeek Harness 提示词注入器：发送时把预设注入消息首部，可选只注入下一条或每轮都注入。",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./client/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "client",
+    "docs",
+    "cordis.patch.yml",
+    "README.md",
+    "README.en.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "test": "node --test --experimental-test-isolation=none \"test/*.test.js\"",
+    "check": "node scripts/build-client.mjs && node --check lib/index.js && node --check lib/config.js && node --check client/client.js && node --test --experimental-test-isolation=none \"test/*.test.js\""
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "deepseek",
+    "dsh",
+    "cordis",
+    "prompt",
+    "preset",
+    "prompt-injector"
+  ],
+  "license": "MIT",
+  "author": "yukk4159-bit",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yukk4159-bit/dsh-prompt-injector.git"
+  },
+  "homepage": "https://github.com/yukk4159-bit/dsh-prompt-injector#readme",
+  "bugs": {
+    "url": "https://github.com/yukk4159-bit/dsh-prompt-injector/issues"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  }
+}

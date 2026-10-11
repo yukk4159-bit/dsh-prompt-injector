@@ -1,0 +1,17 @@
+# The plugin has no runtime dependencies: pnpm only ever touches node_modules to
+# link this package into a profile, never to install anything into it.
+node_modules/
+
+# `client/client.js` IS committed on purpose — the Harness loads the built
+# browser half as-is, so a fresh checkout must be installable without a build
+# step. These are the scratch files around it.
+client/client.js.map
+*.tmp
+*.log
+.scratch/
+
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

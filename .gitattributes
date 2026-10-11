@@ -1,0 +1,6 @@
+# Keep the repository line-ending stable across platforms: the sources are
+# authored with LF, and the built client bundle is diffed against the build
+# script's output by eye, so letting Git rewrite endings would only add churn.
+* text=auto eol=lf
+
+*.png binary
