@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Prompt injector",
+    "description": "Injects a preset prompt at the front of your message when you send it. Pick one from the flower button beside the composer, once or every turn, without touching the draft; manage the library in Settings → Prompt injector."
+  }
+}

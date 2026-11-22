@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64" role="img" aria-label="Prompt injector">
+  <defs>
+    <linearGradient id="dpi-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffd7ea"/>
+      <stop offset="1" stop-color="#d9ccff"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#dpi-bg)"/>
+  <rect x="13" y="24" width="38" height="20" rx="7" fill="#fffafd" stroke="#b79cff" stroke-width="2"/>
+  <path d="M20 31h24M20 36h17" stroke="#ff5fa8" stroke-width="2.5" stroke-linecap="round"/>
+  <g fill="#ff8ec4">
+    <circle cx="22" cy="17" r="3.2"/>
+    <circle cx="29" cy="14.5" r="3.2"/>
+    <circle cx="36" cy="17" r="3.2"/>
+    <circle cx="32" cy="21.5" r="3.2"/>
+  </g>
+  <circle cx="29" cy="18" r="2" fill="#fff3fa"/>
+</svg>

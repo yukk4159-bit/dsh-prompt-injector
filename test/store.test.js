@@ -69,6 +69,34 @@ test('loadFromFile seeds an empty store from its JSON copy', async () => {
   }
 })
 
+test('a successful profile write also mirrors the JSON copy', async () => {
+  const { mkdtemp, readFile, rm } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = await mkdtemp(join(tmpdir(), 'dpi-mirror-'))
+  try {
+    const file = join(dir, 'library.json')
+    const writes = []
+    const store = new PresetStore({
+      initial: [],
+      persist: async (presets) => writes.push(presets),
+      filePath: file,
+    })
+    await store.upsert({ name: 'A', text: 'a' })
+    assert.equal(writes.length, 1)
+    const afterUpsert = JSON.parse(await readFile(file, 'utf8'))
+    assert.equal(afterUpsert.presets.length, 1)
+
+    // Clearing the library must mirror the empty list, so a restart cannot
+    // resurrect the old one from disk.
+    await store.remove('a')
+    const afterRemove = JSON.parse(await readFile(file, 'utf8'))
+    assert.equal(afterRemove.presets.length, 0)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('loadFromFile never clobbers a library that Config already carried', async () => {
   const store = new PresetStore({ initial: [{ name: 'Configured' }], filePath: 'Z:\\does\\not\\exist.json' })
   const library = await store.loadFromFile()
@@ -109,6 +137,20 @@ test('clearActive reports whether a pick was released', () => {
   assert.equal(store.clearActive('s1'), false)
   assert.equal(store.clearActive('   '), false)
   assert.deepEqual(store.activeSelections(), {})
+})
+
+test('a session falls back to the global pick the browser records without an id', () => {
+  const store = new PresetStore({ initial: [{ id: 'a' }, { id: 'b' }] })
+  store.setActive('global', 'b', 'sticky')
+  assert.deepEqual(store.getSelectionFor('session-x'), { presetId: 'b', mode: 'sticky', key: 'global' })
+
+  // Its own pick wins and names the key a one-shot release must clear.
+  store.setActive('session-x', 'a', 'once')
+  assert.deepEqual(store.getSelectionFor('session-x'), { presetId: 'a', mode: 'once', key: 'session-x' })
+
+  // With no pick anywhere, the key is still the queried session.
+  store.setActive('global', '')
+  assert.deepEqual(store.getSelectionFor('session-y'), { presetId: '', mode: 'once', key: 'session-y' })
 })
 
 test('an unknown mode never becomes sticky by accident', () => {

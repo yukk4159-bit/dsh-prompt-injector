@@ -8,7 +8,7 @@
 
 萌系二次元画面风格：🌸 粉紫渐变、圆角卡片、会呼吸的小表情。
 
-在 DeepSeek Harness `0.2.0-rc.2` 上实测可用（Host 侧 67 个用例，浏览器半在真实 GUI 里跑通，见[已验证](#已验证--待验证)）。
+在 DeepSeek Harness `0.2.2-rc.3` 与 `0.2.0-rc.2` 上实测可用（Host 侧 73 个用例，浏览器半在真实 GUI 里跑通，见[已验证](#已验证--待验证)）。插件在 `package.json` 里声明了 `engines.dsh`（`>=0.2.0-rc.2 <0.3.0`），装到范围外的版本会被插件管理器直接拒绝。
 
 ## 长什么样
 
@@ -76,10 +76,13 @@ dsh plugin --profile web add "github:yukk4159-bit/dsh-prompt-injector#main"
 npx -p @deepseek-ai/dsh dsh plugin --profile web add "github:yukk4159-bit/dsh-prompt-injector"
 ```
 
+包声明了 `engines.dsh`（`>=0.2.0-rc.2 <0.3.0`），范围外的 DSH 会在安装时被插件管理器拒绝并报出所需版本。本地目录安装是**链接**，改完代码重启该 profile 就生效；从 GitHub 安装则是拷贝，需要重新 `add` 才会拿到新版本。
+
 装完**重启该 profile**，然后打开 Web GUI：
 
 - 输入框左边会多一个 🌸 **预设** 按钮 —— 点开挑预设；
-- 左侧边栏 → **设置** → **提示词注入器** —— 管理预设库（增删改查、搜索、标签过滤）。
+- 左侧边栏 → **设置**（账号菜单里）→ **提示词注入器** —— 管理预设库（增删改查、搜索、标签过滤）；
+- **设置 → 插件** 里能看到「提示词注入器」这一行和它的图标/描述，可在此启用或卸载。
 
 ---
 
@@ -166,8 +169,8 @@ presets:
 ## 数据存在哪
 
 1. **预设库主存储**：该 profile 的 `cordis.patch.yml` 里的 `config.presets`。
-   设置页保存时通过 Harness 的 `settings.update()` 写回，所以它同时是「插件配置」和「预设库」，设置页的自动表单也能直接编辑它。
-2. **可选 JSON 副本**：设置在 `settings` 提供方不可用时（或者你想让库跟着仓库走）会退化写到 `libraryPath`；用一个 profile 里没有的 agent 跑时也能从这里读起来。
+   设置页保存时通过 Harness 0.2.1+ 的 `configEditor.edit()` 写回（不需要 Config schema；旧版的 `settings.update()` 只在 Config 声明了 volatile 字段时可用）。所以它同时是「插件配置」和「预设库」。写入后该行会重新加载一次，页面会重新读库。
+2. **JSON 镜像**：每次成功写入都会同步一份到 `libraryPath`（默认 `<DSH_HOME>/prompt-injector/prompt-injector.json`；`DSH_HOME` 未设置或为空白时按 Harness 的规则取 `~/.dsh`）。它既是配置写入失败时的退路，也是「把库跟着仓库走」的副本；清空库时镜像也会写空，重启不会把旧库捡回来。
 3. **会话选择**：只在 Host 进程内存里，不落盘（见上）。
 
 ## HTTP 接口
@@ -194,16 +197,18 @@ presets:
 ```text
 prompt-injector/
 ├─ cordis.patch.yml        # bundle 入口：一行 insert
-├─ package.json            # dsh.bundle + dsh.client 声明
+├─ package.json            # dsh.bundle + dsh.client + engines.dsh 声明
+├─ locale/                 # 插件管理器里的标题/描述（en、zh）
+├─ icon.svg                # 插件管理器里的图标
 ├─ lib/                    # Host 半（Node）
 │  ├─ index.js             # 插件入口：Config、pre-step 注入、一次性选择的释放、路由与存储装配
 │  ├─ config.js            # Config schema（单独一个文件，为了隔离 schemastery 依赖）
 │  ├─ core.js              # 纯函数：预设规范化、标记编解码、注入方式、模板渲染、拼接
 │  ├─ inject.js            # agent/pre-step 的注入逻辑（纯函数 + 消息重写）
-│  ├─ store.js             # 预设库存储 + 会话选择（含 once/sticky）：settings 写透 + JSON 原子副本
-│  ├─ http.js              # /prompt-injector/<id>/library、/preset、/selection
-│  └─ client/client.js     # 构建产物：浏览器半
+│  ├─ store.js             # 预设库存储 + 会话选择（含 once/sticky）：profile 写透 + JSON 镜像
+│  └─ http.js              # /prompt-injector/<id>/library、/preset、/selection
 ├─ client/                 # 浏览器半（手写 lazy-CJS 工厂，无需打包器）
+│  ├─ client.js            # 构建产物：浏览器半（提交进仓库）
 │  ├─ index.js             # 入口：apply/inject、槽位注册、库与选择同步、方式偏好
 │  └─ src/                 # config / core / styles / composer / settings-page
 ├─ scripts/build-client.mjs # 把 client/ 组装成 client/client.js
@@ -234,27 +239,31 @@ node scripts/build-client.mjs && node --test --experimental-test-isolation=none 
 在受限沙箱（workspace-write）里也必须保留 `--experimental-test-isolation=none`——默认的测试运行器会用管道 spawn 子进程，被沙箱拒绝（EPERM）。
 
 覆盖：预设规范化 / 标记编解码（含手打 `{{id}}`）/ 注入方式归一化 / 模板与拼接 / 消息重写（含非人类消息的排除、禁用预设、
-allow-list、`{{id}}` 命中与否）/ 会话选择与一次性释放 / 存储写透与 JSON 原子副本 /
+allow-list、`{{id}}` 命中与否）/ 会话选择与一次性释放 / profile 写透、JSON 镜像与失败退路 /
 浏览器 bundle 的注册与槽位贡献 / Host 端 `apply()` 的完整 pre-step 路径。
-共 67 个用例；其中「Config 默认值」需要 `@deepseek-ai/schemastery` 可解析，在纯仓库检出里会跳过。
+共 73 个用例；其中「Config 默认值」需要 `@deepseek-ai/schemastery` 可解析，在纯仓库检出里会跳过。
 
 ### 已验证 / 待验证
 
-已经实测：
+已在 **DeepSeek Harness 0.2.2-rc.3** 上实测（独立 `DSH_HOME` + 独立 profile，Web GUI 与 Desktop 同一套 Host）：
 
-- **注入真的发生在发送时、并且真的到了模型请求里**。用一个临时观察插件监听 `llm/stream`，对 `agent/pre-step` 改写后的消息取证：请求里拿到的是 `[PROBE-INJECTED] Reply with exactly: PROBE-OK`，说明改写后的内容就是模型收到的那一条。
-- **插件能被真实 profile 加载**：`dsh plugin --profile <name> add <本目录>` 之后 bundle 层出现 `- id: prompt-injector`，Host 半正常 apply，禁用预设被过滤，HTTP 路由注册成功。
-- **浏览器半在真实 GUI 里跑通**：输入框左侧出现 🌸 预设 chip；面板能打开、搜索、按标签过滤；选中后 chip 显示预设名与方式；Host 侧 `/library` 的 `selections` 里能看到该会话的选择；「取消」后选择被清空。
-- **「只注入下一条」真的只注入一条**：在预览 profile 里真的打字 + 回车发送 4 条消息（该 profile 用的是假密钥，请求会 401，但注入发生在 `agent/pre-step`，即请求之前）。Host trace 与写进会话日志的正文分别是：
-  - 第 1 条（💌 选 `code-review`）：`changed=true preset=code-review source=session`
-  - 第 2 条：`changed=false source=none` —— 选择已被释放
-  - 第 3 条（切到 💖 `novel`）：`changed=true preset=novel source=session`
-  - 第 4 条：`changed=true preset=novel source=session` —— 每轮模式下继续注入
-  会话日志里逐条对应：第 1 条带 `[严格代码评审]…` 块，第 2 条**原样**，第 3、4 条都带 `[小说续写]…` 块。发完之后 `GET /selection` 返回 `{}`，chip 自己回到 🌸。
-- **手打 `{{id}}` 也对**：发一条 `{{code-review}} 顺手看看 {{nope}} 这个写法`，日志里记下的是预设块 + `顺手看看 {{nope}} 这个写法`——命中的被注入并摘掉，没命中的原样留着。
-- **设置页能读能写**：左侧「设置 → 提示词注入器」列出 6 条预设（含停用项，标 🚫），搜索与标签过滤正常，保存后 Host 的 `/library` 确实返回了改动后的库。
-- **选择 → 注入的完整链路**（自动化用例）：`test/host.test.js` 里一条测试直接走 HTTP 路由写选择，再驱动 `agent/pre-step`，断言消息首部出现 `[小说续写]`，并断言 sticky 会连续两条都注入、once 只注入第一条且随后被释放。
-- Host 端 67 个用例，66 通过、1 跳过（跳过的那条需要本机可解析 `@deepseek-ai/schemastery`）。
+- **安装与加载**：`dsh plugin --profile <name> add <本目录>` 之后 bundle 层出现 `- id: prompt-injector`，插件管理器（设置 → 插件）显示本地化标题「提示词注入器」、描述和图标，状态为「运行中」；Host 半正常 apply，HTTP 路由注册成功。
+- **浏览器半**：真实 GUI 里输入框左侧出现 🌸 预设 chip；面板能打开、搜索、按标签过滤；选中后 chip 显示 `💌 代码评审 下一条`，Host `/library` 的 `selections` 里出现该会话的选择；`设置 → 提示词注入器` 列出预设、能新建/编辑/保存。
+- **发送时注入**：选中「只注入下一条」后真的打字 + 回车（该 profile 没有可用密钥，模型请求会失败，但注入发生在 `agent/pre-step`，即请求之前）。会话记录里的正文是：
+
+  ```text
+  [代码评审]
+  请严格评审这段代码，先列风险再给改进点。
+  [/代码评审]
+
+  端到端注入测试-ABC
+  ```
+
+  说明注入确实发生在发送时，并且写进了模型会看到的同一条消息。
+- **配置持久化**：设置页保存后，profile 的 `cordis.patch.yml` 出现 `- id: prompt-injector`，`config.presets` 是新库；该行重新加载后 `GET /library` 仍返回保存后的库，`<DSH_HOME>/prompt-injector/prompt-injector.json` 同步写出镜像。清空库也会把镜像写空。
+- **兼容性修正**（0.2.2 相对 0.2.0）：`agent/pre-step` 的 `agent` 仍然会注入，但会话的 agent preset 已挪到持久 header（`session.header.agentPreset`），allow-list 按新位置读取并兼容旧字段；配置写入改用 `configEditor.edit()`，不再依赖 `settings.update()` 的 volatile 表单；清单补上 `engines.dsh`、`dsh.client.immediately`、`locale/*.json` 与 `./icon`。
+- **选择 → 注入的完整链路**（自动化用例）：`test/host.test.js` 里直接走 HTTP 路由写选择，再驱动 `agent/pre-step`，断言消息首部出现 `[小说续写]`，并断言 sticky 连续两条都注入、once 只注入第一条且随后被释放。
+- Host 端 73 个用例，72 通过、1 跳过（跳过的那条需要本机可解析 `@deepseek-ai/schemastery`）。
 
 **没验证的**：真机上模型真的回话（预览 profile 没有可用密钥）、以及 DeepSeek 官方路由以外 provider 的行为——这两件都和注入逻辑无关。
 
@@ -276,7 +285,7 @@ allow-list、`{{id}}` 命中与否）/ 会话选择与一次性释放 / 存储�
 ## 已知限制
 
 - **选择只在 Host 进程内存里**，重启 DSH 会清空。它是「这一轮用哪个」的意图，不是持久配置；想常驻请配 `defaultPresetId`。
-- 预设库的写入依赖 Harness 的 `settings` 服务。该服务不可用时退化为 JSON 副本，此时设置页的修改只在当前进程内生效。
+- 保存预设会写入 profile 的 `config.presets`，并让该插件行重新加载一次（这是 `configEditor` 的生命周期规则），所以保存瞬间的会话选择会被清空；保存后重新点一次预设即可。没有配置编辑器的组合会退化为只写 JSON 镜像，此时修改只在当前进程内生效，下次启动从镜像读回。
 - 注入后的文本会进入会话日志——这是有意为之：记录应当等于模型真正收到的东西。
 - **一次性选择由 Host 释放，页面只能事后知道**：面板打开时每 3 秒 `GET /selection` 一次（只在有一次性选择待发时轮询）。所以发完消息后 chip 可能需要最多 3 秒才从 💌 变回 🌸——这不影响注入，只是徽章慢一拍。
 - `{{id}}` 只在 ID 命中库里的预设时才当作引用，所以预设 ID 起得越像普通词（例如 `code`），越有可能误伤正文里的 `{{code}}` 写法。介意的话把 ID 起得独特一点（例如 `pi-code`）。

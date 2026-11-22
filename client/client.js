@@ -1124,7 +1124,7 @@ function createSettingsPage({ store }) {
           react.createElement(
             'p',
             { className: 'dpi-help' },
-            '保存会写进这个 profile 的配置文件（cordis.patch.yml 的 config.presets），所以重启、切会话都不会丢。',
+            '保存会写进这个 profile 的插件配置（cordis.patch.yml 的 config.presets），所以重启、切会话都不会丢；如果这个 profile 没有配置编辑器，会退回到 DSH_HOME/prompt-injector 下的 JSON 副本。',
           ),
           react.createElement(
             'p',

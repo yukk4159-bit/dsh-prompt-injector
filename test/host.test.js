@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test, { after } from 'node:test'
 
 /**
  * Host-half integration test.
@@ -9,6 +12,12 @@ import test from 'node:test'
  * whole injection path — Config resolution, `agent/pre-step` ordering, message
  * rewriting and the disposers — without a model credential.
  */
+
+// The plugin mirrors its library under DSH_HOME. Point the tests at a throwaway
+// home so a test run can never write into the user's real DSH directory.
+const testHome = mkdtempSync(join(tmpdir(), 'dpi-home-'))
+process.env.DSH_HOME = testHome
+after(() => rmSync(testHome, { recursive: true, force: true }))
 
 /** @returns {Promise<{ apply: Function, Config: any, name: string }>} */
 async function loadPlugin() {
@@ -75,7 +84,13 @@ function userMessage(text, source = { kind: 'user' }) {
  * @param {object[]} messages
  */
 async function preStep(listeners, messages) {
-  const payload = { agent: { session: { agentPreset: 'standard' } }, messages, turn: 1, step: 1, signal: {} }
+  const payload = {
+    agent: { session: { id: 'session-test', header: { agentPreset: 'standard' } } },
+    messages,
+    turn: 1,
+    step: 1,
+    signal: {},
+  }
   const next = async () => ({ kind: 'enter', messages })
   let index = 0
   const dispatch = async (list) => {
@@ -92,6 +107,19 @@ const schemaModule = await import('../lib/config.js').then(
   () => true,
   () => false,
 )
+
+test('the harness home falls back to ~/.dsh when DSH_HOME is blank', async () => {
+  const { resolveHarnessHome } = await loadPlugin()
+  const saved = process.env.DSH_HOME
+  try {
+    process.env.DSH_HOME = '   '
+    assert.equal(resolveHarnessHome(), join(homedir(), '.dsh'))
+    process.env.DSH_HOME = 'D:\\custom-home'
+    assert.equal(resolveHarnessHome(), 'D:\\custom-home')
+  } finally {
+    process.env.DSH_HOME = saved
+  }
+})
 
 test('the plugin exposes the documented host surface', async () => {
   const plugin = await loadPlugin()
@@ -162,6 +190,31 @@ test('pre-step never rewrites a runtime-context or reminder message', async () =
   assert.match(result.messages[0].content[0].text, /^\[验证预设\]/)
   assert.equal(result.messages[1].content[0].text, 'reminder body')
   assert.equal(result.messages[2].content[0].text, 'skill body')
+})
+
+test('the agent-preset allow-list reads the session header', async () => {
+  const plugin = await loadPlugin()
+  const { context, listeners } = recordingContext()
+  plugin.apply(context, { ...config, defaultPresetId: 'verify', agentPresets: ['standard'] })
+
+  const result = await preStep(listeners.get('agent/pre-step'), [userMessage('yes')])
+  assert.match(result.messages[0].content[0].text, /^\[验证预设\]/)
+})
+
+test('the agent-preset allow-list still reads a legacy Session field', async () => {
+  const plugin = await loadPlugin()
+  const { context, listeners } = recordingContext()
+  plugin.apply(context, { ...config, defaultPresetId: 'verify', agentPresets: ['legacy'] })
+
+  const payload = {
+    agent: { session: { id: 'session-legacy', agentPreset: 'legacy' } },
+    messages: [userMessage('yes')],
+    turn: 1,
+    step: 1,
+    signal: {},
+  }
+  const result = await listeners.get('agent/pre-step')[0](payload, async () => ({ kind: 'enter', messages: payload.messages }))
+  assert.match(result.messages[0].content[0].text, /^\[验证预设\]/)
 })
 
 test('the agent-preset allow-list gates the injection', async () => {
@@ -278,7 +331,13 @@ test('a session selection made through the HTTP route drives the injection', asy
 
   const step = async (messages) =>
     listeners.get('agent/pre-step')[0](
-      { agent: { session: { id: sessionId, agentPreset: 'standard' } }, messages, turn: 1, step: 1, signal: {} },
+      {
+        agent: { session: { id: sessionId, header: { agentPreset: 'standard' } } },
+        messages,
+        turn: 1,
+        step: 1,
+        signal: {},
+      },
       async () => ({ kind: 'enter', messages }),
     )
 
@@ -349,7 +408,13 @@ test('a one-shot pick is released after it has been injected once', async () => 
 
   const step = async (text) =>
     listeners.get('agent/pre-step')[0](
-      { agent: { session: { id: sessionId, agentPreset: 'standard' } }, messages: [userMessage(text)], turn: 1, step: 1, signal: {} },
+      {
+        agent: { session: { id: sessionId, header: { agentPreset: 'standard' } } },
+        messages: [userMessage(text)],
+        turn: 1,
+        step: 1,
+        signal: {},
+      },
       async () => ({ kind: 'enter', messages: [userMessage(text)] }),
     )
 
@@ -407,4 +472,27 @@ test('the settings write path is preferred and the JSON copy is the fallback', a
   assert.equal(updates[0].ns, 'prompt-injector')
   assert.equal(updates[0].revision, 7)
   assert.equal(updates[0].patch.presets.length, 3)
+})
+
+test('the plugin writes the library through configEditor, not the settings form', async () => {
+  const plugin = await loadPlugin()
+  const edits = []
+  const services = {
+    configEditor: {
+      async edit(_entry, change) {
+        edits.push(change({ enabled: true }))
+      },
+    },
+  }
+  const { context } = recordingContext({ services })
+  context.fiber = { entry: { id: 'prompt-injector', name: 'dsh-prompt-injector' } }
+  let store
+  plugin.apply(context, { ...config, onStore: (created) => (store = created) })
+  assert.ok(store, 'the plugin must expose the store it built')
+
+  await store.upsert({ id: 'new', name: 'New', text: 'body' })
+  assert.equal(edits.length, 1)
+  assert.equal(edits[0].presets.length, 3)
+  assert.equal(edits[0].presets[2].id, 'new')
+  assert.equal(edits[0].enabled, true)
 })
