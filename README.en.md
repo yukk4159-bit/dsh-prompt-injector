@@ -8,7 +8,7 @@ How many times it injects is your call: **💌 inject the next message only** (d
 
 Cute anime-style visuals: 🌸 pink-purple gradients, rounded cards, a little face that breathes.
 
-Measured working on DeepSeek Harness `0.2.2-rc.3` and `0.2.0-rc.2` (73 cases on the host side; the browser half has been exercised in a real GUI — see [Verified](#verified--not-yet-verified)). The package declares `engines.dsh` (`>=0.2.0-rc.2 <0.3.0`), so the plugin manager refuses a DSH release outside that range.
+Measured working on DeepSeek Harness `0.3.0-rc.2` (the earlier `0.2.2-rc.3` and `0.2.0-rc.2` were also measured; 73 cases on the host side; the browser half has been exercised in a real GUI — see [Verified](#verified--not-yet-verified)). The package declares `engines.dsh` (`^0.3.0-rc.2`), so the plugin manager refuses a DSH release outside that range.
 
 ## What it looks like
 
@@ -76,7 +76,7 @@ Or, in an environment without a global `dsh`:
 npx -p @deepseek-ai/dsh dsh plugin --profile web add "github:yukk4159-bit/dsh-prompt-injector"
 ```
 
-The package declares `engines.dsh` (`>=0.2.0-rc.2 <0.3.0`), so the plugin manager refuses a DSH release outside that range and names the requirement. A local directory install is a **link**: edit the checkout and restart that profile. A GitHub install is a copy, so re-`add` it to pick up a new version.
+The package declares `engines.dsh` (`^0.3.0-rc.2`), so the plugin manager refuses a DSH release outside that range and names the requirement. A local directory install is a **link**: edit the checkout and restart that profile. A GitHub install is a copy, so re-`add` it to pick up a new version.
 
 After installing, **restart that profile**, then open the Web GUI:
 
@@ -243,7 +243,7 @@ Coverage: preset normalization / marker encode-decode (including hand-typed `{{i
 
 ### Verified / not yet verified
 
-Measured on **DeepSeek Harness 0.2.2-rc.3** (separate `DSH_HOME` and profile, same host as the Desktop app):
+Measured on **DeepSeek Harness 0.3.0-rc.2** (separate `DSH_HOME` and profile, same host as the Desktop app); the earlier `0.2.2-rc.3` and `0.2.0-rc.2` were also measured:
 
 - **Install and load**: after `dsh plugin --profile <name> add <this directory>` the bundle layer shows `- id: prompt-injector`; Settings → Plugins lists the localized title "提示词注入器", description and icon with status "running"; the host half applies, and the HTTP routes register.
 - **Browser half**: in a real GUI the 🌸 preset chip appears left of the composer; the panel opens, searches and filters by tag; after picking, the chip shows `💌 代码评审 下一条` and that session's selection appears in `selections` from `/library`; Settings → 提示词注入器 lists the presets and can create, edit and save them.
@@ -260,6 +260,7 @@ Measured on **DeepSeek Harness 0.2.2-rc.3** (separate `DSH_HOME` and profile, sa
   So the injection really happens at send time and lands in the same message the model would see.
 - **Configuration persistence**: after saving from the settings page, the profile's `cordis.patch.yml` gains `- id: prompt-injector` with the new `config.presets`; the row reloads and `GET /library` still returns the saved library, while `<DSH_HOME>/prompt-injector/prompt-injector.json` holds the mirror. Clearing the library mirrors an empty list.
 - **Compatibility work** (0.2.2 vs 0.2.0): `agent/pre-step` still injects `agent`, but the session's agent preset moved to the durable header (`session.header.agentPreset`), so the allow-list reads the new location and still accepts the old field; persistence moved to `configEditor.edit()` because `settings.update()` only accepts volatile schema fields; the manifest gained `engines.dsh`, `dsh.client.immediately`, `locale/*.json` and `./icon`.
+- **0.3.0-rc.2 re-check**: `agent/pre-step` (`agent.session.header.agentPreset`), `configEditor.edit()`, `webServer.register()`, and both client slots (`conversation.input.left`, `settings.section`) still work; the browser half is clean under React 19. `engines.dsh` is now `^0.3.0-rc.2`, version 1.2.0 (no source change needed).
 - **The complete chain from selection to injection** (automated case): `test/host.test.js` writes a selection straight through the HTTP route, then drives `agent/pre-step`, asserting that `[小说续写]` appears at the front of the message, that sticky injects into two consecutive messages, and that once injects only the first and is released afterwards.
 - 73 cases on the host side, 72 passing and 1 skipped (the skipped one needs `@deepseek-ai/schemastery` to resolve on this machine).
 

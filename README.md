@@ -8,7 +8,7 @@
 
 萌系二次元画面风格：🌸 粉紫渐变、圆角卡片、会呼吸的小表情。
 
-在 DeepSeek Harness `0.2.2-rc.3` 与 `0.2.0-rc.2` 上实测可用（Host 侧 73 个用例，浏览器半在真实 GUI 里跑通，见[已验证](#已验证--待验证)）。插件在 `package.json` 里声明了 `engines.dsh`（`>=0.2.0-rc.2 <0.3.0`），装到范围外的版本会被插件管理器直接拒绝。
+在 DeepSeek Harness `0.3.0-rc.2` 上实测可用（此前的 `0.2.2-rc.3`、`0.2.0-rc.2` 也实测过；Host 侧 73 个用例，浏览器半在真实 GUI 里跑通，见[已验证](#已验证--待验证)）。插件在 `package.json` 里声明了 `engines.dsh`（`^0.3.0-rc.2`），装到范围外的版本会被插件管理器直接拒绝。
 
 ## 长什么样
 
@@ -76,7 +76,7 @@ dsh plugin --profile web add "github:yukk4159-bit/dsh-prompt-injector#main"
 npx -p @deepseek-ai/dsh dsh plugin --profile web add "github:yukk4159-bit/dsh-prompt-injector"
 ```
 
-包声明了 `engines.dsh`（`>=0.2.0-rc.2 <0.3.0`），范围外的 DSH 会在安装时被插件管理器拒绝并报出所需版本。本地目录安装是**链接**，改完代码重启该 profile 就生效；从 GitHub 安装则是拷贝，需要重新 `add` 才会拿到新版本。
+包声明了 `engines.dsh`（`^0.3.0-rc.2`），范围外的 DSH 会在安装时被插件管理器拒绝并报出所需版本。本地目录安装是**链接**，改完代码重启该 profile 就生效；从 GitHub 安装则是拷贝，需要重新 `add` 才会拿到新版本。
 
 装完**重启该 profile**，然后打开 Web GUI：
 
@@ -245,7 +245,7 @@ allow-list、`{{id}}` 命中与否）/ 会话选择与一次性释放 / profile 
 
 ### 已验证 / 待验证
 
-已在 **DeepSeek Harness 0.2.2-rc.3** 上实测（独立 `DSH_HOME` + 独立 profile，Web GUI 与 Desktop 同一套 Host）：
+已在 **DeepSeek Harness 0.3.0-rc.2** 上实测（独立 `DSH_HOME` + 独立 profile，Web GUI 与 Desktop 同一套 Host）；此前的 `0.2.2-rc.3`、`0.2.0-rc.2` 也实测过：
 
 - **安装与加载**：`dsh plugin --profile <name> add <本目录>` 之后 bundle 层出现 `- id: prompt-injector`，插件管理器（设置 → 插件）显示本地化标题「提示词注入器」、描述和图标，状态为「运行中」；Host 半正常 apply，HTTP 路由注册成功。
 - **浏览器半**：真实 GUI 里输入框左侧出现 🌸 预设 chip；面板能打开、搜索、按标签过滤；选中后 chip 显示 `💌 代码评审 下一条`，Host `/library` 的 `selections` 里出现该会话的选择；`设置 → 提示词注入器` 列出预设、能新建/编辑/保存。
@@ -262,6 +262,7 @@ allow-list、`{{id}}` 命中与否）/ 会话选择与一次性释放 / profile 
   说明注入确实发生在发送时，并且写进了模型会看到的同一条消息。
 - **配置持久化**：设置页保存后，profile 的 `cordis.patch.yml` 出现 `- id: prompt-injector`，`config.presets` 是新库；该行重新加载后 `GET /library` 仍返回保存后的库，`<DSH_HOME>/prompt-injector/prompt-injector.json` 同步写出镜像。清空库也会把镜像写空。
 - **兼容性修正**（0.2.2 相对 0.2.0）：`agent/pre-step` 的 `agent` 仍然会注入，但会话的 agent preset 已挪到持久 header（`session.header.agentPreset`），allow-list 按新位置读取并兼容旧字段；配置写入改用 `configEditor.edit()`，不再依赖 `settings.update()` 的 volatile 表单；清单补上 `engines.dsh`、`dsh.client.immediately`、`locale/*.json` 与 `./icon`。
+- **0.3.0-rc.2 复核**：`agent/pre-step` 的 `agent.session.header.agentPreset`、`configEditor.edit()`、`webServer.register()` 和两个客户端 slot（`conversation.input.left`、`settings.section`）都保持可用；React 19 下浏览器半无报错。清单的 `engines.dsh` 改为 `^0.3.0-rc.2`，版本升到 1.2.0（源码无需改动）。
 - **选择 → 注入的完整链路**（自动化用例）：`test/host.test.js` 里直接走 HTTP 路由写选择，再驱动 `agent/pre-step`，断言消息首部出现 `[小说续写]`，并断言 sticky 连续两条都注入、once 只注入第一条且随后被释放。
 - Host 端 73 个用例，72 通过、1 跳过（跳过的那条需要本机可解析 `@deepseek-ai/schemastery`）。
 

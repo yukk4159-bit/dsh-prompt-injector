@@ -1,6 +1,6 @@
 {
   "name": "dsh-prompt-injector",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Inject a reusable prompt preset into the FRONT of your DeepSeek Harness message at send time — next message only or every turn, your choice. / DeepSeek Harness 提示词注入器：发送时把预设注入消息首部，可选只注入下一条或每轮都注入。",
   "type": "module",
   "main": "./lib/index.js",
@@ -42,7 +42,7 @@
   "author": "yukk4159-bit",
   "engines": {
     "node": ">=22.5",
-    "dsh": ">=0.2.0-rc.2 <0.3.0"
+    "dsh": "^0.3.0-rc.2"
   },
   "repository": {
     "type": "git",
